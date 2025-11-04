@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Workflow Chat</title>
+    <!-- Load Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Use Inter font */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom scrollbar for chat window */
+        #chat-window::-webkit-scrollbar {
+            width: 6px;
+        }
+        #chat-window::-webkit-scrollbar-track {
+            background: #374151; /* gray-700 */
+        }
+        #chat-window::-webkit-scrollbar-thumb {
+            background: #9ca3af; /* gray-400 */
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex flex-col h-screen">
+
+    <!-- Header -->
+    <header class="bg-gray-800 shadow-md p-4 border-b border-gray-700">
+        <h1 class="text-xl font-bold text-center text-cyan-400">My AI Agent</h1>
+    </header>
+
+    <!-- Chat Window -->
+    <main id="chat-window" class="flex-1 overflow-y-auto p-4 space-y-4">
+        <!-- Initial Message -->
+        <div class="flex">
+            <div class="bg-gray-700 text-white p-3 rounded-lg max-w-xs md:max-w-md shadow">
+                <p>Hello! I am your AI agent. Send me a message to get started. What can I help you with?</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Message Input Form -->
+    <footer class="bg-gray-800 p-4 border-t border-gray-700">
+        <form id="chat-form" class="flex items-center space-x-3">
+            <input type="text" id="message-input" placeholder="Type your message..." autocomplete="off" class="flex-1 p-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent">
+            <button type="submit" class="bg-cyan-600 text-white font-bold py-3 px-5 rounded-lg shadow hover:bg-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:ring-offset-2 focus:ring-offset-gray-800 transition-colors duration-200">
+                <!-- Send Icon SVG -->
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M10 18a.75.75 0 01-.75-.75V3.612L4.03 8.78a.75.75 0 01-1.06-1.06l6.25-6.25a.75.75 0 011.06 0l6.25 6.25a.75.75 0 11-1.06 1.06L10.75 3.612V17.25A.75.75 0 0110 18z" clip-rule="evenodd" transform="rotate(90 10 10)" />
+                </svg>
+            </button>
+        </form>
+    </footer>
+
+    <script>
+        // --- YOUR N8N PRODUCTION WEBHOOK URL ---
+        // This is the URL you provided. No changes needed here.
+        const YOUR_N8N_WEBHOOK_URL = "https://baqar12.app.n8n.cloud/webhook/7bc573f2-d8c7-421a-98f0-bfae040f437d/chat";
+
+
+        // Get DOM elements
+        const chatWindow = document.getElementById('chat-window');
+        const chatForm = document.getElementById('chat-form');
+        const messageInput = document.getElementById('message-input');
+
+        // Handle form submission
+        chatForm.addEventListener('submit', (e) => {
+            e.preventDefault(); // Stop page refresh
+            const message = messageInput.value.trim();
+            if (!message) return; // Don't send empty messages
+
+            addMessageToUI(message, 'user');
+            sendMessageToWorkflow(message);
+            messageInput.value = ''; // Clear input
+        });
+
+        /**
+         * Adds a new message bubble to the chat window.
+         * @param {string} message The message text.
+         * @param {'user' | 'ai'} sender Who sent the message.
+         * @param {string} [id] Optional ID for the message element.
+         */
+        function addMessageToUI(message, sender, id = null) {
+            const messageWrapper = document.createElement('div');
+            messageWrapper.className = 'flex';
+            if (id) messageWrapper.id = id;
+
+            const messageBubble = document.createElement('div');
+            messageBubble.className = `p-3 rounded-lg max-w-xs md:max-w-md shadow ${
+                sender === 'user'
+                    ? 'bg-blue-600 text-white ml-auto'
+                    : 'bg-gray-700 text-white'
+            }`;
+            messageBubble.innerText = message;
+            
+            messageWrapper.appendChild(messageBubble);
+            chatWindow.appendChild(messageWrapper);
+
+            // Scroll to the bottom
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        /**
+         * Sends the user's message to the n8n backend workflow.
+         * @param {string} userMessage The user's message.
+         */
+        async function sendMessageToWorkflow(userMessage) {
+            // Check if the URL is a placeholder or invalid
+            if (!YOUR_N8N_WEBHOOK_URL.startsWith('http')) {
+                addMessageToUI("Error: The Webhook URL is invalid. Please ensure it starts with 'http' or 'https'.", 'ai');
+                return;
+            }
+
+            // Show a "typing..." indicator
+            const loadingId = 'ai-loading';
+            addMessageToUI("...", 'ai', loadingId);
+
+            try {
+                // Send the message to the n8n webhook
+                const response = await fetch(YOUR_N8N_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    // n8n Chat Trigger expects a "message" field.
+                    body: JSON.stringify({ message: userMessage }),
+                });
+                
+                if (!response.ok) {
+                    // This error is crucial and now includes specific steps for the user.
+                    const statusMessage = `Error ${response.status} (${response.statusText}): The n8n server rejected the request. Please check the following steps in your n8n workflow:`;
+                    const troubleshootingSteps = [
+                        "1. **Is the workflow ACTIVE?** Make sure the toggle switch in n8n is set to ON.",
+                        "2. **Is the URL correct?** The path `/chat` must match the setting in your 'When chat message received' node.",
+                        "3. **Are the credentials set?** Ensure your OpenRouter and Gmail credentials are saved and linked.",
+                        "4. **Did the execution fail?** Check the 'Executions' log in n8n for any runtime errors."
+                    ].join('\n\n');
+                    
+                    throw new Error(`${statusMessage}\n\n${troubleshootingSteps}`);
+                }
+
+                // Parse the JSON response
+                const result = await response.json();
+
+                // Guessing where the AI reply will be based on standard n8n outputs
+                const aiResponse = result.reply || result.message || 
+                                   (Array.isArray(result) && result[0] && (result[0].reply || result[0].message)) ||
+                                   "No 'reply' or 'message' field found in the workflow's response. Check the last node in your n8n workflow to ensure it's returning the chat message.";
+
+                // Remove the "..." loading message
+                document.getElementById(loadingId)?.remove();
+                
+                // Add the real AI response
+                addMessageToUI(aiResponse, 'ai');
+
+            } catch (error) {
+                console.error("Error sending message to workflow:", error);
+                // Remove the "..." loading message
+                document.getElementById(loadingId)?.remove();
+                // Show error message with troubleshooting tips
+                addMessageToUI(`Connection Error:\n\n${error.message}`, 'ai');
+            }
+        }
+    </script>
+</body>
+</html>
